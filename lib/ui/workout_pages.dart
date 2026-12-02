@@ -27,31 +27,35 @@ Future<void> startWorkout(BuildContext context, WorkoutTemplate t) async {
     if (!replace) return;
   }
   if (!context.mounted) return;
-  final short = await _chooseMode(context, t);
-  if (short == null) return;
-  await store.startSession(t, short: short);
+  final mode = await _chooseMode(context, t);
+  if (mode == null) return;
+  await store.startSession(t, short: mode != 'full', pairs: mode == 'pairs');
   if (context.mounted) {
     Navigator.push(context, MaterialPageRoute(builder: (_) => const SessionPage()));
   }
 }
 
 /// Pergunta se o treino é completo ou curto, com a duração estimada de cada um.
-Future<bool?> _chooseMode(BuildContext context, WorkoutTemplate tpl) {
+/// Retorna 'full', 'short' ou 'pairs' (curto com bi-sets).
+Future<String?> _chooseMode(BuildContext context, WorkoutTemplate tpl) {
   final data = Store.instance.data;
   final full = buildSession(data, tpl);
   final short = buildSession(data, tpl, short: true);
-  final pairs = short.exercises.where((e) => e.pair.isNotEmpty).length ~/ 2;
-  return showModalBottomSheet<bool>(
+  final paired = buildSession(data, tpl, short: true, pairs: true);
+  final hasPairs = paired.exercises.any((e) => e.pair.isNotEmpty);
+  var usePairs = false;
+  return showModalBottomSheet<String>(
     context: context,
     showDragHandle: true,
     isScrollControlled: true,
-    builder: (ctx) {
+    useSafeArea: true,
+    builder: (ctx) => StatefulBuilder(builder: (ctx, setSheet) {
       final t = mt(ctx);
-      Widget option(bool isShort, IconData icon, String title, String sub, int sets, int mins) => Padding(
+      Widget option(String value, IconData icon, String title, String sub, Session s) => Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: MooCard(
               padding: const EdgeInsets.all(14),
-              onTap: () => Navigator.pop(ctx, isShort),
+              onTap: () => Navigator.pop(ctx, value),
               child: Row(
                 children: [
                   Icon(icon, color: t.acc, size: 28),
@@ -70,15 +74,15 @@ Future<bool?> _chooseMode(BuildContext context, WorkoutTemplate tpl) {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Text('~$mins min', style: t.head(18)),
-                      Text('$sets séries', style: t.body(12, color: t.muted)),
+                      Text('~${estimateMinutes(data, s)} min', style: t.head(18)),
+                      Text('${plannedSets(s)} séries', style: t.body(12, color: t.muted)),
                     ],
                   ),
                 ],
               ),
             ),
           );
-      return Padding(
+      return SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.viewPaddingOf(ctx).bottom),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -86,21 +90,28 @@ Future<bool?> _chooseMode(BuildContext context, WorkoutTemplate tpl) {
           children: [
             Text('Treino ${tpl.code} · ${tpl.name}', style: t.head(20, weight: FontWeight.w800)),
             const SizedBox(height: 12),
-            option(false, Icons.fitness_center, 'Completo', 'Todas as séries do plano', plannedSets(full),
-                estimateMinutes(data, full)),
+            option('full', Icons.fitness_center, 'Completo', 'Todas as séries do plano', full),
             option(
-                true,
-                Icons.bolt,
-                'Curto (até ~1 h)',
-                'Mesmos exercícios, 2 séries cada, descanso de ${restShort}s'
-                    '${pairs > 0 ? ', $pairs bi-sets' : ''}. Mantém o estímulo.',
-                plannedSets(short),
-                estimateMinutes(data, short)),
+              usePairs ? 'pairs' : 'short',
+              Icons.bolt,
+              'Curto (até ~1 h)',
+              'Mesmos exercícios, 2 séries cada, descanso de ${restShort}s'
+                  '${usePairs ? ', com bi-sets' : ''}. Mantém o estímulo.',
+              usePairs ? paired : short,
+            ),
+            if (hasPairs)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Bi-sets no treino curto'),
+                subtitle: const Text('Só se a academia estiver vazia: precisa ocupar dois aparelhos.'),
+                value: usePairs,
+                onChanged: (v) => setSheet(() => usePairs = v),
+              ),
             Text('Estimativa pelo seu ritmo nos treinos salvos.', style: t.body(12, color: t.muted)),
           ],
         ),
       );
-    },
+    }),
   );
 }
 
@@ -979,8 +990,12 @@ class _SessionPageState extends State<SessionPage> {
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
-                              'Treino curto: 2 séries por exercício, perto da falha (1–2 reps sobrando). '
-                              'Nos bi-sets, faça uma série de cada sem pausa e descanse depois da dupla.',
+                              s.exercises.any((e) => e.pair.isNotEmpty)
+                                  ? 'Treino curto: 2 séries por exercício, perto da falha (1–2 reps sobrando). '
+                                      'Nos bi-sets, faça uma série de cada sem pausa e descanse depois da dupla.'
+                                  : 'Treino curto: 2 séries por exercício, perto da falha (1–2 reps sobrando). '
+                                      'Descanso de ${restShort}s; no 1º exercício use +30 s se precisar. '
+                                      'Aparelho ocupado? Troque pela variação (⋮ → trocar).',
                               style: t.body(13),
                             ),
                           ),

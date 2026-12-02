@@ -327,9 +327,9 @@ const int shortModeSets = 2;
 const int restNormal = 90;
 const int restShort = 75;
 
-/// Monta a sessão. No treino curto: 2 séries por exercício, aquecimento só no 1º,
-/// opcionais pulados e pares (shortPair) lado a lado como bi-set.
-Session buildSession(AppData data, WorkoutTemplate t, {bool short = false}) {
+/// Monta a sessão. No treino curto: 2 séries por exercício, aquecimento só no 1º e
+/// opcionais pulados; com [pairs], os pares (shortPair) ficam lado a lado como bi-set.
+Session buildSession(AppData data, WorkoutTemplate t, {bool short = false, bool pairs = false}) {
   final session = Session(
     templateId: t.id,
     templateCode: t.code,
@@ -347,7 +347,7 @@ Session buildSession(AppData data, WorkoutTemplate t, {bool short = false}) {
   for (final ex in t.exercises) {
     if (ordered.contains(ex)) continue;
     ordered.add(ex);
-    if (ex.shortPair.isNotEmpty) {
+    if (pairs && ex.shortPair.isNotEmpty) {
       ordered.addAll(t.exercises.where((o) => o != ex && o.shortPair == ex.shortPair && !ordered.contains(o)));
     }
   }
@@ -355,7 +355,7 @@ Session buildSession(AppData data, WorkoutTemplate t, {bool short = false}) {
     final ex = ordered[i];
     final log = buildExerciseLog(data, ex, maxSets: shortModeSets);
     log.warmupsTotal = i == 0 ? math.min(ex.warmups, 1) : 0;
-    log.pair = ex.shortPair;
+    log.pair = pairs ? ex.shortPair : '';
     if (ex.note.toLowerCase().contains('opcional')) log.skipped = true;
     session.exercises.add(log);
   }
@@ -383,9 +383,10 @@ double minutesPerSet(AppData data) {
   return rates[rates.length ~/ 2].clamp(1.8, 5.0).toDouble();
 }
 
-/// Duração estimada em minutos. No curto, os bi-sets e o descanso menor cortam ~20% por série.
+/// Duração estimada em minutos. No curto, o descanso menor corta ~10% por série; com bi-sets, ~20%.
 int estimateMinutes(AppData data, Session s) {
-  final perSet = minutesPerSet(data) * (s.short ? 0.8 : 1.0);
+  final factor = !s.short ? 1.0 : (s.exercises.any((e) => e.pair.isNotEmpty) ? 0.8 : 0.9);
+  final perSet = minutesPerSet(data) * factor;
   return (plannedSets(s) * perSet).round();
 }
 

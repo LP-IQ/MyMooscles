@@ -89,8 +89,8 @@ class Store extends ChangeNotifier {
     return null;
   }
 
-  Future<Session> startSession(WorkoutTemplate t, {bool short = false}) async {
-    final s = buildSession(data, t, short: short);
+  Future<Session> startSession(WorkoutTemplate t, {bool short = false, bool pairs = false}) async {
+    final s = buildSession(data, t, short: short, pairs: pairs);
     data.draft = s;
     await save();
     return s;
