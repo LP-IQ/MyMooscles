@@ -26,10 +26,82 @@ Future<void> startWorkout(BuildContext context, WorkoutTemplate t) async {
     );
     if (!replace) return;
   }
-  await store.startSession(t);
+  if (!context.mounted) return;
+  final short = await _chooseMode(context, t);
+  if (short == null) return;
+  await store.startSession(t, short: short);
   if (context.mounted) {
     Navigator.push(context, MaterialPageRoute(builder: (_) => const SessionPage()));
   }
+}
+
+/// Pergunta se o treino é completo ou curto, com a duração estimada de cada um.
+Future<bool?> _chooseMode(BuildContext context, WorkoutTemplate tpl) {
+  final data = Store.instance.data;
+  final full = buildSession(data, tpl);
+  final short = buildSession(data, tpl, short: true);
+  final pairs = short.exercises.where((e) => e.pair.isNotEmpty).length ~/ 2;
+  return showModalBottomSheet<bool>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (ctx) {
+      final t = mt(ctx);
+      Widget option(bool isShort, IconData icon, String title, String sub, int sets, int mins) => Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: MooCard(
+              padding: const EdgeInsets.all(14),
+              onTap: () => Navigator.pop(ctx, isShort),
+              child: Row(
+                children: [
+                  Icon(icon, color: t.acc, size: 28),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title, style: t.body(16, weight: FontWeight.w700)),
+                        const SizedBox(height: 2),
+                        Text(sub, style: t.body(13, color: t.muted)),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text('~$mins min', style: t.head(18)),
+                      Text('$sets séries', style: t.body(12, color: t.muted)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+      return Padding(
+        padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.viewPaddingOf(ctx).bottom),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Treino ${tpl.code} · ${tpl.name}', style: t.head(20, weight: FontWeight.w800)),
+            const SizedBox(height: 12),
+            option(false, Icons.fitness_center, 'Completo', 'Todas as séries do plano', plannedSets(full),
+                estimateMinutes(data, full)),
+            option(
+                true,
+                Icons.bolt,
+                'Curto (até ~1 h)',
+                'Mesmos exercícios, 2 séries cada, descanso de ${restShort}s'
+                    '${pairs > 0 ? ', $pairs bi-sets' : ''}. Mantém o estímulo.',
+                plannedSets(short),
+                estimateMinutes(data, short)),
+            Text('Estimativa pelo seu ritmo nos treinos salvos.', style: t.body(12, color: t.muted)),
+          ],
+        ),
+      );
+    },
+  );
 }
 
 Future<void> pickWorkout(BuildContext context) async {
@@ -542,11 +614,12 @@ class _ExerciseDialogState extends State<_ExerciseDialog> {
   late final _note = TextEditingController(text: widget.existing?.note ?? '');
   late final _alts = TextEditingController(text: (widget.existing?.alternatives ?? const <String>[]).join('\n'));
   late final _tip = TextEditingController(text: widget.existing?.restTip ?? '');
+  late final _pair = TextEditingController(text: widget.existing?.shortPair ?? '');
   late bool _timed = widget.existing?.timed ?? false;
 
   @override
   void dispose() {
-    for (final c in [_name, _sets, _min, _max, _load, _warm, _note, _alts, _tip]) {
+    for (final c in [_name, _sets, _min, _max, _load, _warm, _note, _alts, _tip, _pair]) {
       c.dispose();
     }
     super.dispose();
@@ -575,6 +648,7 @@ class _ExerciseDialogState extends State<_ExerciseDialog> {
       ..timed = _timed
       ..alternatives = alts
       ..restTip = _tip.text.trim()
+      ..shortPair = _pair.text.trim()
       ..note = _note.text.trim();
     Navigator.pop(context, e);
   }
@@ -617,6 +691,11 @@ class _ExerciseDialogState extends State<_ExerciseDialog> {
             const SizedBox(height: 12),
             MooTextField(controller: _tip, label: 'No descanso (mobilidade/postura)'),
             const SizedBox(height: 12),
+            MooTextField(
+                controller: _pair,
+                label: 'Bi-set no treino curto',
+                hint: 'mesmo número em 2 exercícios = bi-set (ex.: 1)'),
+            const SizedBox(height: 12),
             MooTextField(controller: _alts, label: 'Variações (uma por linha)', minLines: 2, maxLines: 6),
           ],
         ),
@@ -653,6 +732,10 @@ class _SessionPageState extends State<SessionPage> {
     super.initState();
     final s = Store.instance.data.draft;
     if (s != null) _open = _firstIncomplete(s)?.exerciseId;
+    if (s != null && s.short) {
+      _restDefault = restShort;
+      _restTotal = restShort;
+    }
     _clock = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted) setState(() {});
     });
@@ -742,6 +825,23 @@ class _SessionPageState extends State<SessionPage> {
   void _onSetDone(Session s, ExerciseLog e) {
     final tpl = Store.instance.templateById(s.templateId);
     _restTip = effectiveTemplate(e, _findEx(tpl, e.exerciseId)).restTip;
+    if (e.pair.isNotEmpty) {
+      // Bi-set: vai direto para o par; o descanso vem depois da rodada.
+      int doneOf(ExerciseLog x) => x.sets.where((z) => z.done).length;
+      final group = s.exercises.where((x) => x.pair == e.pair && !x.skipped).toList();
+      final behind = group.where((x) => x != e && !_complete(x) && doneOf(x) < doneOf(e)).toList();
+      if (behind.isNotEmpty) {
+        setState(() => _open = behind.first.exerciseId);
+        showSnack(context, 'Bi-set: agora ${behind.first.name}, sem descanso');
+        return;
+      }
+      final pending = group.where((x) => !_complete(x)).toList();
+      setState(() => _open = pending.isNotEmpty
+          ? pending.first.exerciseId
+          : _firstIncomplete(s, after: group.last.exerciseId)?.exerciseId);
+      _startRest();
+      return;
+    }
     if (_complete(e)) {
       setState(() => _open = _firstIncomplete(s, after: e.exerciseId)?.exerciseId);
     }
@@ -803,7 +903,7 @@ class _SessionPageState extends State<SessionPage> {
       appBar: mooAppBar(
         context,
         s.templateName,
-        subtitle: 'Treino ${s.templateCode} · começou ${fmtTime(s.start)} · $minutes min',
+        subtitle: 'Treino ${s.templateCode}${s.short ? ' curto' : ''} · começou ${fmtTime(s.start)} · $minutes min',
         actions: [
           PopupMenuButton<String>(
             tooltip: 'Mais opções',
@@ -868,6 +968,26 @@ class _SessionPageState extends State<SessionPage> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(18, 4, 18, 24),
               children: [
+                if (s.short)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: MooCard(
+                      padding: const EdgeInsets.all(12),
+                      child: Row(
+                        children: [
+                          Icon(Icons.bolt, color: t.acc),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Treino curto: 2 séries por exercício, perto da falha (1–2 reps sobrando). '
+                              'Nos bi-sets, faça uma série de cada sem pausa e descanse depois da dupla.',
+                              style: t.body(13),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 for (final log in s.exercises)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
@@ -875,6 +995,12 @@ class _SessionPageState extends State<SessionPage> {
                       key: ValueKey(log),
                       log: log,
                       template: _findEx(template, log.exerciseId),
+                      pairWith: log.pair.isEmpty
+                          ? ''
+                          : s.exercises
+                              .where((x) => x != log && x.pair == log.pair && !x.skipped)
+                              .map((x) => x.name)
+                              .join(' + '),
                       open: _open == log.exerciseId,
                       onToggle: () => setState(() => _open = _open == log.exerciseId ? null : log.exerciseId),
                       onChanged: () {
@@ -1039,6 +1165,7 @@ class _BottomBar extends StatelessWidget {
 class _ExerciseCard extends StatelessWidget {
   final ExerciseLog log;
   final ExerciseTemplate? template;
+  final String pairWith;
   final bool open;
   final VoidCallback onToggle;
   final VoidCallback onChanged;
@@ -1048,6 +1175,7 @@ class _ExerciseCard extends StatelessWidget {
     super.key,
     required this.log,
     required this.template,
+    this.pairWith = '',
     required this.open,
     required this.onToggle,
     required this.onChanged,
@@ -1245,6 +1373,20 @@ class _ExerciseCard extends StatelessWidget {
               child: SuggestionBox(sug: sug, last: last),
             ),
             const SizedBox(height: 8),
+            if (pairWith.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+                child: Row(
+                  children: [
+                    Icon(Icons.swap_horiz, size: 18, color: t.acc),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text('Bi-set com: $pairWith',
+                          style: t.body(13, weight: FontWeight.w700, color: t.acc)),
+                    ),
+                  ],
+                ),
+              ),
             if (ex.restTip.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
@@ -1485,10 +1627,17 @@ class _SetRowState extends State<_SetRow> {
     final action = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       showDragHandle: true,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) => Padding(
-          padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.viewInsetsOf(ctx).bottom),
+        builder: (ctx, setSheet) => SingleChildScrollView(
+          // viewInsets = teclado; viewPadding = barra de navegação do Android (botões/gestos).
+          padding: EdgeInsets.fromLTRB(
+            16,
+            0,
+            16,
+            16 + MediaQuery.viewInsetsOf(ctx).bottom + MediaQuery.viewPaddingOf(ctx).bottom,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,

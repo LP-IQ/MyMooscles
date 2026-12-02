@@ -282,14 +282,22 @@ LastLog? lastLog(AppData data, String exerciseId, String name) {
 
 /// Séries iniciais: repete a estrutura da última vez (normal/unilateral e cargas),
 /// já com a carga nova quando a sugestão é subir.
-List<SetLog> prefillSets(ExerciseTemplate ex, ExerciseLog? last, Suggestion sug) {
-  final done = last?.doneSets ?? <SetLog>[];
-  if (done.isEmpty) return List.generate(ex.sets, (_) => SetLog(load: sug.load));
+List<SetLog> prefillSets(ExerciseTemplate ex, ExerciseLog? last, Suggestion sug, {int? maxSets}) {
+  var done = last?.doneSets ?? <SetLog>[];
+  if (done.isEmpty) {
+    final n = maxSets == null ? ex.sets : math.min(ex.sets, maxSets);
+    return List.generate(n, (_) => SetLog(load: sug.load));
+  }
+  var count = math.max(ex.sets, done.length);
+  if (maxSets != null && count > maxSets) {
+    count = maxSets;
+    // No treino curto ficam as últimas séries (as mais pesadas, em geral).
+    if (done.length > count) done = done.sublist(done.length - count);
+  }
   final bi = done.where((s) => s.load != null && !s.uni).toList();
   final baseUni = bi.isEmpty;
   final base = done.where((s) => s.load != null && s.uni == baseUni).toList();
   final top = base.isEmpty ? null : base.map((s) => s.load!).reduce(math.max);
-  final count = math.max(ex.sets, done.length);
   return List.generate(count, (i) {
     final src = i < done.length ? done[i] : done.last;
     var load = src.load;
@@ -298,13 +306,13 @@ List<SetLog> prefillSets(ExerciseTemplate ex, ExerciseLog? last, Suggestion sug)
   });
 }
 
-ExerciseLog buildExerciseLog(AppData data, ExerciseTemplate ex) {
+ExerciseLog buildExerciseLog(AppData data, ExerciseTemplate ex, {int? maxSets}) {
   final last = lastLog(data, ex.id, ex.name);
   final sug = suggest(ex, last?.log);
   return ExerciseLog(
     exerciseId: ex.id,
     name: ex.name,
-    sets: prefillSets(ex, last?.log, sug),
+    sets: prefillSets(ex, last?.log, sug, maxSets: maxSets),
     timed: ex.timed,
     warmupsTotal: ex.warmups,
     repMin: ex.repMin,
@@ -312,17 +320,73 @@ ExerciseLog buildExerciseLog(AppData data, ExerciseTemplate ex) {
   );
 }
 
-Session buildSession(AppData data, WorkoutTemplate t) {
+/// Séries por exercício no treino curto.
+const int shortModeSets = 2;
+
+/// Descanso padrão (segundos) no treino normal e no curto.
+const int restNormal = 90;
+const int restShort = 75;
+
+/// Monta a sessão. No treino curto: 2 séries por exercício, aquecimento só no 1º,
+/// opcionais pulados e pares (shortPair) lado a lado como bi-set.
+Session buildSession(AppData data, WorkoutTemplate t, {bool short = false}) {
   final session = Session(
     templateId: t.id,
     templateCode: t.code,
     templateName: t.name,
     start: DateTime.now(),
+    short: short,
   );
+  if (!short) {
+    for (final ex in t.exercises) {
+      session.exercises.add(buildExerciseLog(data, ex));
+    }
+    return session;
+  }
+  final ordered = <ExerciseTemplate>[];
   for (final ex in t.exercises) {
-    session.exercises.add(buildExerciseLog(data, ex));
+    if (ordered.contains(ex)) continue;
+    ordered.add(ex);
+    if (ex.shortPair.isNotEmpty) {
+      ordered.addAll(t.exercises.where((o) => o != ex && o.shortPair == ex.shortPair && !ordered.contains(o)));
+    }
+  }
+  for (var i = 0; i < ordered.length; i++) {
+    final ex = ordered[i];
+    final log = buildExerciseLog(data, ex, maxSets: shortModeSets);
+    log.warmupsTotal = i == 0 ? math.min(ex.warmups, 1) : 0;
+    log.pair = ex.shortPair;
+    if (ex.note.toLowerCase().contains('opcional')) log.skipped = true;
+    session.exercises.add(log);
   }
   return session;
+}
+
+/// Séries planejadas (válidas + aquecimento) de uma sessão ainda não feita.
+int plannedSets(Session s) => s.exercises
+    .where((e) => !e.skipped)
+    .fold(0, (a, e) => a + e.sets.length + e.warmupsTotal);
+
+/// Minutos por série no seu ritmo (mediana dos treinos salvos); 3,2 se ainda não há histórico.
+double minutesPerSet(AppData data) {
+  final rates = <double>[];
+  for (final s in data.sessions) {
+    final end = s.end;
+    final n = s.doneSetCount + s.exercises.fold<int>(0, (a, e) => a + e.warmupsDone);
+    if (end == null || n < 6) continue;
+    final mins = end.difference(s.start).inMinutes;
+    if (mins < 15 || mins > 240) continue;
+    rates.add(mins / n);
+  }
+  if (rates.isEmpty) return 3.2;
+  rates.sort();
+  return rates[rates.length ~/ 2].clamp(1.8, 5.0).toDouble();
+}
+
+/// Duração estimada em minutos. No curto, os bi-sets e o descanso menor cortam ~20% por série.
+int estimateMinutes(AppData data, Session s) {
+  final perSet = minutesPerSet(data) * (s.short ? 0.8 : 1.0);
+  return (plannedSets(s) * perSet).round();
 }
 
 /// Troca o exercício por uma variação; se nenhuma série foi feita ainda, refaz as séries sugeridas.
@@ -474,4 +538,93 @@ double? metricValue(BodyEntry e, String key, double? heightCm) {
     firstValue: metricValue(withValue.first, key, heightCm)!,
     lastValue: metricValue(withValue.last, key, heightCm)!,
   );
+}
+
+// ---------------------------------------------------------------------------
+// Evolução do treino
+// ---------------------------------------------------------------------------
+
+/// Um ponto da evolução de um exercício (melhor série de cada treino).
+class LiftPoint {
+  final DateTime date;
+  final double topLoad; // carga mais alta feita
+  final double e1rm; // 1RM estimado (Epley) da melhor série
+  final double volume;
+  final int bestReps;
+  final bool uni;
+  const LiftPoint(this.date, this.topLoad, this.e1rm, this.volume, this.bestReps, this.uni);
+}
+
+/// 1RM estimado pela fórmula de Epley.
+double epley(double load, int reps) => reps <= 1 ? load : load * (1 + reps / 30);
+
+/// Exercícios já registrados, do mais feito ao menos feito (nome realmente feito).
+List<String> loggedExercises(AppData data) {
+  final count = <String, int>{};
+  for (final s in data.sessions) {
+    for (final e in s.exercises) {
+      if (e.skipped || e.doneSets.isEmpty) continue;
+      count[e.name] = (count[e.name] ?? 0) + 1;
+    }
+  }
+  final names = count.keys.toList()..sort((a, b) => count[b]!.compareTo(count[a]!));
+  return names;
+}
+
+List<LiftPoint> liftHistory(AppData data, String name) {
+  final out = <LiftPoint>[];
+  final sessions = [...data.sessions]..sort((a, b) => a.start.compareTo(b.start));
+  for (final s in sessions) {
+    for (final e in s.exercises) {
+      if (e.name != name || e.skipped) continue;
+      final done = e.doneSets;
+      if (done.isEmpty) continue;
+      final loaded = done.where((x) => x.load != null && x.load! > 0).toList();
+      if (loaded.isEmpty) {
+        final reps = done.map((x) => x.reps ?? 0).reduce(math.max);
+        out.add(LiftPoint(s.start, 0, 0, 0, reps, false));
+        continue;
+      }
+      final bi = loaded.where((x) => !x.uni).toList();
+      final base = bi.isNotEmpty ? bi : loaded;
+      var best = base.first;
+      for (final x in base) {
+        if (epley(x.load!, x.reps ?? 0) > epley(best.load!, best.reps ?? 0)) best = x;
+      }
+      out.add(LiftPoint(
+        s.start,
+        base.map((x) => x.load!).reduce(math.max),
+        epley(best.load!, best.reps ?? 0),
+        e.timed ? 0 : e.volume,
+        best.reps ?? 0,
+        bi.isEmpty,
+      ));
+    }
+  }
+  return out;
+}
+
+/// Volume total por semana (segunda-feira de cada semana).
+List<MapEntry<DateTime, double>> weeklyVolume(AppData data) {
+  final m = <DateTime, double>{};
+  for (final s in data.sessions) {
+    final d = dayOnly(s.start);
+    final monday = d.subtract(Duration(days: d.weekday - 1));
+    m[monday] = (m[monday] ?? 0) + s.volume;
+  }
+  final keys = m.keys.toList()..sort();
+  return [for (final k in keys) MapEntry(k, m[k]!)];
+}
+
+/// Duração (min) de cada treino salvo.
+List<MapEntry<DateTime, double>> sessionDurations(AppData data) {
+  final out = <MapEntry<DateTime, double>>[];
+  final sessions = [...data.sessions]..sort((a, b) => a.start.compareTo(b.start));
+  for (final s in sessions) {
+    final end = s.end;
+    if (end == null) continue;
+    final mins = end.difference(s.start).inMinutes;
+    if (mins > 0 && mins < 300) out.add(MapEntry(s.start, mins.toDouble()));
+  }
+  return out;
 }

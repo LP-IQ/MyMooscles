@@ -27,7 +27,7 @@ class Store extends ChangeNotifier {
       try {
         final raw = await file.readAsString();
         data = AppData.fromJson(jsonDecode(raw) as Map<String, dynamic>);
-        if (data.version < 3) {
+        if (data.version < 4) {
           migrate(data);
           await _write();
         }
@@ -89,8 +89,8 @@ class Store extends ChangeNotifier {
     return null;
   }
 
-  Future<Session> startSession(WorkoutTemplate t) async {
-    final s = buildSession(data, t);
+  Future<Session> startSession(WorkoutTemplate t, {bool short = false}) async {
+    final s = buildSession(data, t, short: short);
     data.draft = s;
     await save();
     return s;

@@ -101,7 +101,48 @@ ExerciseTemplate deadBug() =>
 ExerciseTemplate facePull() =>
     _ex('Face pull', 2, 12, 15, note: 'puxe até a testa, cotovelos altos', warmups: 0);
 
-List<WorkoutTemplate> seedTemplates() => [
+/// Bi-sets do treino curto: pares que não disputam o mesmo músculo (por código do treino).
+const Map<String, List<List<String>>> defaultShortPairs = {
+  'A': [
+    ['Cadeira extensora', 'Cadeira flexora'],
+    ['Adutor', 'Panturrilha em pé'],
+  ],
+  'B': [
+    ['Crucifixo na polia, unilateral', 'Elevação lateral'],
+  ],
+  'C': [
+    ['Pullover na polia', 'Rosca bayesiana'],
+    ['Crucifixo inverso', 'Rosca martelo'],
+    ['Rosca scott', 'Encolhimento'],
+  ],
+  'D': [
+    ['Flexora unilateral', 'Extensora unilateral'],
+    ['Leg press unilateral', 'Dead bug'],
+    ['Abdutor', 'Panturrilha em pé ou no leg press'],
+  ],
+  'E': [
+    ['Remada baixa (bilateral)', 'Desenvolvimento (máquina ou halteres)'],
+    ['Crossover (de cima para baixo)', 'Face pull'],
+    ['Rosca bayesiana (bi-set)', 'Tríceps corda (bi-set)'],
+  ],
+};
+
+/// Marca os pares do treino curto, sem mexer em treinos que já têm pares definidos.
+void applyShortPairs(WorkoutTemplate t) {
+  if (t.exercises.any((e) => e.shortPair.isNotEmpty)) return;
+  final pairs = defaultShortPairs[t.code] ?? const <List<String>>[];
+  for (var i = 0; i < pairs.length; i++) {
+    final members = t.exercises.where((e) => pairs[i].contains(e.name)).toList();
+    if (members.length < 2) continue;
+    for (final e in members) {
+      e.shortPair = '${i + 1}';
+    }
+  }
+}
+
+List<WorkoutTemplate> seedTemplates() => _seedTemplates()..forEach(applyShortPairs);
+
+List<WorkoutTemplate> _seedTemplates() => [
       WorkoutTemplate(code: 'A', name: 'Pernas (quadríceps)', weekday: 1, exercises: [
         _ex('Leg press 45°', 3, 8, 12, load: 50, note: 'carga por lado', warmups: 2),
         _ex('Agachamento no hack', 3, 8, 10, note: 'testar carga'),
@@ -234,5 +275,9 @@ void migrate(AppData data) {
       }
     }
     data.version = 3;
+  }
+  if (data.version < 4) {
+    data.templates.forEach(applyShortPairs);
+    data.version = 4;
   }
 }

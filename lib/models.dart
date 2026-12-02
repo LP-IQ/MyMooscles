@@ -73,6 +73,7 @@ class ExerciseTemplate {
   bool timed; // medido em segundos (prancha, isometria)
   int warmups; // séries de aquecimento sugeridas
   String restTip; // o que fazer no descanso (mobilidade/postura)
+  String shortPair; // no treino curto, exercícios com o mesmo grupo viram bi-set
 
   ExerciseTemplate({
     String? id,
@@ -86,6 +87,7 @@ class ExerciseTemplate {
     this.timed = false,
     this.warmups = 1,
     this.restTip = '',
+    this.shortPair = '',
   })  : id = id ?? newId(),
         alternatives = alternatives ?? [];
 
@@ -101,6 +103,7 @@ class ExerciseTemplate {
         'timed': timed,
         'warmups': warmups,
         'restTip': restTip,
+        'shortPair': shortPair,
       };
 
   factory ExerciseTemplate.fromJson(Map<String, dynamic> j) => ExerciseTemplate(
@@ -115,6 +118,7 @@ class ExerciseTemplate {
         timed: (j['timed'] as bool?) ?? false,
         warmups: (j['warmups'] as num?)?.toInt() ?? 1,
         restTip: (j['restTip'] as String?) ?? '',
+        shortPair: (j['shortPair'] as String?) ?? '',
       );
 }
 
@@ -183,6 +187,7 @@ class ExerciseLog {
   int warmupsDone;
   int? repMin; // usados quando o exercício não vem de um treino salvo
   int? repMax;
+  String pair; // grupo de bi-set nesta sessão ('' = sem bi-set)
 
   ExerciseLog({
     required this.exerciseId,
@@ -194,6 +199,7 @@ class ExerciseLog {
     this.warmupsDone = 0,
     this.repMin,
     this.repMax,
+    this.pair = '',
   }) : sets = sets ?? [];
 
   List<SetLog> get doneSets => sets.where((s) => s.done && s.reps != null).toList();
@@ -212,6 +218,7 @@ class ExerciseLog {
         'warmupsDone': warmupsDone,
         'repMin': repMin,
         'repMax': repMax,
+        'pair': pair,
       };
 
   factory ExerciseLog.fromJson(Map<String, dynamic> j) => ExerciseLog(
@@ -224,6 +231,7 @@ class ExerciseLog {
         warmupsDone: (j['warmupsDone'] as num?)?.toInt() ?? 0,
         repMin: (j['repMin'] as num?)?.toInt(),
         repMax: (j['repMax'] as num?)?.toInt(),
+        pair: (j['pair'] as String?) ?? '',
       );
 }
 
@@ -236,6 +244,7 @@ class Session {
   DateTime? end;
   List<ExerciseLog> exercises;
   String note;
+  bool short; // treino curto (~1 h)
 
   Session({
     String? id,
@@ -246,6 +255,7 @@ class Session {
     this.end,
     List<ExerciseLog>? exercises,
     this.note = '',
+    this.short = false,
   })  : id = id ?? newId(),
         exercises = exercises ?? [];
 
@@ -263,6 +273,7 @@ class Session {
         'end': end?.toIso8601String(),
         'exercises': exercises.map((e) => e.toJson()).toList(),
         'note': note,
+        'short': short,
       };
 
   factory Session.fromJson(Map<String, dynamic> j) => Session(
@@ -276,6 +287,7 @@ class Session {
             .map((e) => ExerciseLog.fromJson(e as Map<String, dynamic>))
             .toList(),
         note: (j['note'] as String?) ?? '',
+        short: (j['short'] as bool?) ?? false,
       );
 }
 
@@ -405,7 +417,7 @@ class AppData {
   Session? draft;
 
   AppData({
-    this.version = 3,
+    this.version = 4,
     required this.profile,
     required this.templates,
     required this.sessions,

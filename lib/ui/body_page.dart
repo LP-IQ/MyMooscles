@@ -4,6 +4,7 @@ import '../logic.dart';
 import '../models.dart';
 import '../store.dart';
 import '../util.dart';
+import 'progress_card.dart';
 import 'widgets.dart';
 
 class BodyPage extends StatefulWidget {
@@ -198,6 +199,11 @@ class _BodyPageState extends State<BodyPage> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 18),
               child: MeasuresCard(body: data.body, heightCm: data.profile.heightCm),
+            ),
+            const SectionTitle('Evolução do treino', icon: Icons.trending_up),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: TrainingProgressCard(data: data),
             ),
             const SectionTitle('Registros', icon: Icons.list_alt),
             if (entries.isEmpty)
