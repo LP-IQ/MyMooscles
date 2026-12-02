@@ -449,6 +449,157 @@ int estimateMinutes(AppData data, Session s) {
   return (plannedSets(s) * pace.perSet * factor).round();
 }
 
+/// Troca o exercício por uma variação; se nenhuma série foi feita ainda, refaz as séries sugeridas.
+void switchVariant(AppData data, ExerciseLog log, ExerciseTemplate? tpl, String name) {
+  log.name = name;
+  if (log.sets.any((s) => s.done)) return;
+  final eff = effectiveTemplate(log, tpl);
+  final last = lastLog(data, log.exerciseId, name);
+  log.sets = prefillSets(eff, last?.log, suggest(eff, last?.log));
+}
+
+int sessionsThisWeek(AppData data, DateTime now) {
+  final monday = dayOnly(now).subtract(Duration(days: now.weekday - 1));
+  return data.sessions.where((s) => !dayOnly(s.start).isBefore(monday)).length;
+}
+
+// ---------------------------------------------------------------------------
+// Diário alimentar
+// ---------------------------------------------------------------------------
+
+class FoodSummary {
+  final double kcal;
+  final double protein;
+  final int followed; // refeições "seguiu"
+  final int checked; // refeições com algum check-in
+  final int meals; // refeições no plano
+  final int extras;
+  const FoodSummary(this.kcal, this.protein, this.followed, this.checked, this.meals, this.extras);
+}
+
+/// Estimativa do dia: refeições seguidas contam os valores do cardápio; trocas contam o que foi
+/// informado (ou o valor do cardápio, se nada foi informado); extras somam o que foi informado.
+FoodSummary foodSummary(AppData data, DateTime day) {
+  var kcal = 0.0;
+  var protein = 0.0;
+  var followed = 0;
+  var checked = 0;
+  var extras = 0;
+  final entries = data.food.where((f) => sameDay(f.date, day)).toList();
+  for (final m in data.meals) {
+    FoodEntry? e;
+    for (final f in entries) {
+      if (f.mealKey == m.key) e = f;
+    }
+    if (e == null) continue;
+    checked++;
+    if (e.status == 'ok') {
+      followed++;
+      kcal += m.kcal ?? 0;
+      protein += m.protein ?? 0;
+    } else if (e.status == 'troca') {
+      kcal += e.kcal ?? m.kcal ?? 0;
+      protein += e.protein ?? m.protein ?? 0;
+    }
+  }
+  for (final f in entries.where((f) => f.status == 'extra')) {
+    extras++;
+    kcal += f.kcal ?? 0;
+    protein += f.protein ?? 0;
+  }
+  return FoodSummary(kcal, protein, followed, checked, data.meals.length, extras);
+}
+
+// ---------------------------------------------------------------------------
+// Medidas da avaliação completa
+// ---------------------------------------------------------------------------
+
+class MeasureDef {
+  final String key;
+  final String label;
+  final String unit;
+  final String group;
+  const MeasureDef(this.key, this.label, this.unit, this.group);
+}
+
+const measureGroups = ['Tronco', 'Membros', 'Dobras cutâneas', 'Bioimpedância', 'Sinais vitais'];
+
+const measureDefs = <MeasureDef>[
+  MeasureDef('torax', 'Tórax', 'cm', 'Tronco'),
+  MeasureDef('abdome', 'Abdome', 'cm', 'Tronco'),
+  MeasureDef('quadril', 'Quadril', 'cm', 'Tronco'),
+  MeasureDef('braco_e', 'Braço E', 'cm', 'Membros'),
+  MeasureDef('braco_d', 'Braço D', 'cm', 'Membros'),
+  MeasureDef('antebraco_e', 'Antebraço E', 'cm', 'Membros'),
+  MeasureDef('antebraco_d', 'Antebraço D', 'cm', 'Membros'),
+  MeasureDef('coxa_e', 'Coxa E', 'cm', 'Membros'),
+  MeasureDef('coxa_d', 'Coxa D', 'cm', 'Membros'),
+  MeasureDef('panturrilha_e', 'Panturrilha E', 'cm', 'Membros'),
+  MeasureDef('panturrilha_d', 'Panturrilha D', 'cm', 'Membros'),
+  MeasureDef('dc_torax', 'Tórax', 'mm', 'Dobras cutâneas'),
+  MeasureDef('dc_axilar', 'Axilar média', 'mm', 'Dobras cutâneas'),
+  MeasureDef('dc_triceps', 'Tríceps', 'mm', 'Dobras cutâneas'),
+  MeasureDef('dc_biceps', 'Bíceps', 'mm', 'Dobras cutâneas'),
+  MeasureDef('dc_subescapular', 'Subescapular', 'mm', 'Dobras cutâneas'),
+  MeasureDef('dc_abdominal', 'Abdominal', 'mm', 'Dobras cutâneas'),
+  MeasureDef('dc_suprailiaca', 'Supra-ilíaca', 'mm', 'Dobras cutâneas'),
+  MeasureDef('dc_coxa', 'Coxa', 'mm', 'Dobras cutâneas'),
+  MeasureDef('dc_panturrilha', 'Panturrilha', 'mm', 'Dobras cutâneas'),
+  MeasureDef('musculo_esq', 'Músculo esquelético', 'kg', 'Bioimpedância'),
+  MeasureDef('agua', 'Água corporal', '%', 'Bioimpedância'),
+  MeasureDef('pa_sis', 'Pressão sistólica', 'mmHg', 'Sinais vitais'),
+  MeasureDef('pa_dia', 'Pressão diastólica', 'mmHg', 'Sinais vitais'),
+  MeasureDef('fc', 'FC de repouso', 'bpm', 'Sinais vitais'),
+];
+
+/// Soma das dobras cutâneas registradas no dia (null se nenhuma).
+double? skinfoldSum(BodyEntry e) {
+  final v = measureDefs.where((d) => d.key.startsWith('dc_')).map((d) => e.extra[d.key]).whereType<double>();
+  if (v.isEmpty) return null;
+  return v.reduce((a, b) => a + b);
+}
+
+/// Valor de uma métrica num registro: campos fixos, medidas extras ou índices calculados.
+double? metricValue(BodyEntry e, String key, double? heightCm) {
+  switch (key) {
+    case 'peso':
+      return e.weight;
+    case 'cintura':
+      return e.waist;
+    case 'gordura':
+      return e.bodyFat;
+    case 'magra':
+      return e.leanMass;
+    case 'visceral':
+      return e.visceral;
+    case 'soma_dobras':
+      return skinfoldSum(e);
+    case 'rcq':
+      {
+        final q = e.extra['quadril'];
+        return (e.waist != null && q != null && q > 0) ? e.waist! / q : null;
+      }
+    case 'rca':
+      return (e.waist != null && heightCm != null && heightCm > 0) ? e.waist! / heightCm : null;
+    default:
+      return e.extra[key];
+  }
+}
+
+/// Primeiro e último registro de uma métrica: (primeiro, último), por data.
+({BodyEntry first, BodyEntry last, double firstValue, double lastValue})? metricRange(
+    List<BodyEntry> body, String key, double? heightCm) {
+  final withValue = body.where((e) => metricValue(e, key, heightCm) != null).toList()
+    ..sort((a, b) => a.date.compareTo(b.date));
+  if (withValue.isEmpty) return null;
+  return (
+    first: withValue.first,
+    last: withValue.last,
+    firstValue: metricValue(withValue.first, key, heightCm)!,
+    lastValue: metricValue(withValue.last, key, heightCm)!,
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Evolução do treino
 // ---------------------------------------------------------------------------
