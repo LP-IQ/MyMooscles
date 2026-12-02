@@ -362,183 +362,91 @@ Session buildSession(AppData data, WorkoutTemplate t, {bool short = false, bool 
   return session;
 }
 
-/// Séries planejadas (válidas + aquecimento) de uma sessão ainda não feita.
-int plannedSets(Session s) => s.exercises
-    .where((e) => !e.skipped)
-    .fold(0, (a, e) => a + e.sets.length + e.warmupsTotal);
+/// Séries válidas planejadas (sem aquecimento) de uma sessão ainda não feita.
+int plannedSets(Session s) => s.exercises.where((e) => !e.skipped).fold(0, (a, e) => a + e.sets.length);
 
-/// Minutos por série no seu ritmo (mediana dos treinos salvos); 3,2 se ainda não há histórico.
-double minutesPerSet(AppData data) {
-  final rates = <double>[];
-  for (final s in data.sessions) {
-    final end = s.end;
-    final n = s.doneSetCount + s.exercises.fold<int>(0, (a, e) => a + e.warmupsDone);
-    if (end == null || n < 6) continue;
-    final mins = end.difference(s.start).inMinutes;
-    if (mins < 15 || mins > 240) continue;
-    rates.add(mins / n);
-  }
-  if (rates.isEmpty) return 3.2;
-  rates.sort();
-  return rates[rates.length ~/ 2].clamp(1.8, 5.0).toDouble();
-}
-
-/// Duração estimada em minutos. No curto, o descanso menor corta ~10% por série; com bi-sets, ~20%.
-int estimateMinutes(AppData data, Session s) {
-  final factor = !s.short ? 1.0 : (s.exercises.any((e) => e.pair.isNotEmpty) ? 0.8 : 0.9);
-  final perSet = minutesPerSet(data) * factor;
-  return (plannedSets(s) * perSet).round();
-}
-
-/// Troca o exercício por uma variação; se nenhuma série foi feita ainda, refaz as séries sugeridas.
-void switchVariant(AppData data, ExerciseLog log, ExerciseTemplate? tpl, String name) {
-  log.name = name;
-  if (log.sets.any((s) => s.done)) return;
-  final eff = effectiveTemplate(log, tpl);
-  final last = lastLog(data, log.exerciseId, name);
-  log.sets = prefillSets(eff, last?.log, suggest(eff, last?.log));
-}
-
-int sessionsThisWeek(AppData data, DateTime now) {
-  final monday = dayOnly(now).subtract(Duration(days: now.weekday - 1));
-  return data.sessions.where((s) => !dayOnly(s.start).isBefore(monday)).length;
-}
-
-// ---------------------------------------------------------------------------
-// Diário alimentar
-// ---------------------------------------------------------------------------
-
-class FoodSummary {
-  final double kcal;
-  final double protein;
-  final int followed; // refeições "seguiu"
-  final int checked; // refeições com algum check-in
-  final int meals; // refeições no plano
-  final int extras;
-  const FoodSummary(this.kcal, this.protein, this.followed, this.checked, this.meals, this.extras);
-}
-
-/// Estimativa do dia: refeições seguidas contam os valores do cardápio; trocas contam o que foi
-/// informado (ou o valor do cardápio, se nada foi informado); extras somam o que foi informado.
-FoodSummary foodSummary(AppData data, DateTime day) {
-  var kcal = 0.0;
-  var protein = 0.0;
-  var followed = 0;
-  var checked = 0;
-  var extras = 0;
-  final entries = data.food.where((f) => sameDay(f.date, day)).toList();
-  for (final m in data.meals) {
-    FoodEntry? e;
-    for (final f in entries) {
-      if (f.mealKey == m.key) e = f;
-    }
-    if (e == null) continue;
-    checked++;
-    if (e.status == 'ok') {
-      followed++;
-      kcal += m.kcal ?? 0;
-      protein += m.protein ?? 0;
-    } else if (e.status == 'troca') {
-      kcal += e.kcal ?? m.kcal ?? 0;
-      protein += e.protein ?? m.protein ?? 0;
+/// Tempo real de um treino salvo, em minutos. Usa a hora em que a última série foi
+/// marcada (+2 min), para não contar o tempo em que o treino ficou aberto sem uso
+/// antes de tocar em Finalizar. Treinos antigos (sem horário por série) usam o fim.
+double? activeMinutes(Session s) {
+  DateTime? last;
+  for (final e in s.exercises) {
+    for (final x in e.sets) {
+      final at = x.at;
+      if (x.done && at != null && (last == null || at.isAfter(last))) last = at;
     }
   }
-  for (final f in entries.where((f) => f.status == 'extra')) {
-    extras++;
-    kcal += f.kcal ?? 0;
-    protein += f.protein ?? 0;
+  final end = last != null ? last.add(const Duration(minutes: 2)) : s.end;
+  if (end == null) return null;
+  final mins = end.difference(s.start).inSeconds / 60;
+  return (mins < 10 || mins > 300) ? null : mins;
+}
+
+/// Ritmo real (minutos por série válida, já incluindo aquecimento, descanso e troca de
+/// aparelho) a partir dos treinos salvos. Prefere os treinos do mesmo modelo.
+class Pace {
+  final double perSet; // minutos por série válida
+  final int samples; // treinos usados
+  final bool sameTemplate; // calculado só com treinos deste modelo
+  final double? typicalMinutes; // mediana da duração real desses treinos
+  const Pace(this.perSet, this.samples, this.sameTemplate, this.typicalMinutes);
+}
+
+double _median(List<double> v) {
+  final x = [...v]..sort();
+  final n = x.length;
+  return n.isOdd ? x[n ~/ 2] : (x[n ~/ 2 - 1] + x[n ~/ 2]) / 2;
+}
+
+Pace paceFor(AppData data, {String? templateId, bool? short}) {
+  List<(double, double)> collect(bool Function(Session) keep) {
+    final out = <(double, double)>[];
+    final sessions = [...data.sessions]..sort((a, b) => a.start.compareTo(b.start));
+    for (final s in sessions) {
+      if (!keep(s)) continue;
+      final n = s.doneSetCount;
+      final mins = activeMinutes(s);
+      if (mins == null || n < 4) continue;
+      out.add((mins / n, mins));
+    }
+    return out;
   }
-  return FoodSummary(kcal, protein, followed, checked, data.meals.length, extras);
-}
 
-// ---------------------------------------------------------------------------
-// Medidas da avaliação completa
-// ---------------------------------------------------------------------------
-
-class MeasureDef {
-  final String key;
-  final String label;
-  final String unit;
-  final String group;
-  const MeasureDef(this.key, this.label, this.unit, this.group);
-}
-
-const measureGroups = ['Tronco', 'Membros', 'Dobras cutâneas', 'Bioimpedância', 'Sinais vitais'];
-
-const measureDefs = <MeasureDef>[
-  MeasureDef('torax', 'Tórax', 'cm', 'Tronco'),
-  MeasureDef('abdome', 'Abdome', 'cm', 'Tronco'),
-  MeasureDef('quadril', 'Quadril', 'cm', 'Tronco'),
-  MeasureDef('braco_e', 'Braço E', 'cm', 'Membros'),
-  MeasureDef('braco_d', 'Braço D', 'cm', 'Membros'),
-  MeasureDef('antebraco_e', 'Antebraço E', 'cm', 'Membros'),
-  MeasureDef('antebraco_d', 'Antebraço D', 'cm', 'Membros'),
-  MeasureDef('coxa_e', 'Coxa E', 'cm', 'Membros'),
-  MeasureDef('coxa_d', 'Coxa D', 'cm', 'Membros'),
-  MeasureDef('panturrilha_e', 'Panturrilha E', 'cm', 'Membros'),
-  MeasureDef('panturrilha_d', 'Panturrilha D', 'cm', 'Membros'),
-  MeasureDef('dc_torax', 'Tórax', 'mm', 'Dobras cutâneas'),
-  MeasureDef('dc_axilar', 'Axilar média', 'mm', 'Dobras cutâneas'),
-  MeasureDef('dc_triceps', 'Tríceps', 'mm', 'Dobras cutâneas'),
-  MeasureDef('dc_biceps', 'Bíceps', 'mm', 'Dobras cutâneas'),
-  MeasureDef('dc_subescapular', 'Subescapular', 'mm', 'Dobras cutâneas'),
-  MeasureDef('dc_abdominal', 'Abdominal', 'mm', 'Dobras cutâneas'),
-  MeasureDef('dc_suprailiaca', 'Supra-ilíaca', 'mm', 'Dobras cutâneas'),
-  MeasureDef('dc_coxa', 'Coxa', 'mm', 'Dobras cutâneas'),
-  MeasureDef('dc_panturrilha', 'Panturrilha', 'mm', 'Dobras cutâneas'),
-  MeasureDef('musculo_esq', 'Músculo esquelético', 'kg', 'Bioimpedância'),
-  MeasureDef('agua', 'Água corporal', '%', 'Bioimpedância'),
-  MeasureDef('pa_sis', 'Pressão sistólica', 'mmHg', 'Sinais vitais'),
-  MeasureDef('pa_dia', 'Pressão diastólica', 'mmHg', 'Sinais vitais'),
-  MeasureDef('fc', 'FC de repouso', 'bpm', 'Sinais vitais'),
-];
-
-/// Soma das dobras cutâneas registradas no dia (null se nenhuma).
-double? skinfoldSum(BodyEntry e) {
-  final v = measureDefs.where((d) => d.key.startsWith('dc_')).map((d) => e.extra[d.key]).whereType<double>();
-  if (v.isEmpty) return null;
-  return v.reduce((a, b) => a + b);
-}
-
-/// Valor de uma métrica num registro: campos fixos, medidas extras ou índices calculados.
-double? metricValue(BodyEntry e, String key, double? heightCm) {
-  switch (key) {
-    case 'peso':
-      return e.weight;
-    case 'cintura':
-      return e.waist;
-    case 'gordura':
-      return e.bodyFat;
-    case 'magra':
-      return e.leanMass;
-    case 'visceral':
-      return e.visceral;
-    case 'soma_dobras':
-      return skinfoldSum(e);
-    case 'rcq':
-      {
-        final q = e.extra['quadril'];
-        return (e.waist != null && q != null && q > 0) ? e.waist! / q : null;
-      }
-    case 'rca':
-      return (e.waist != null && heightCm != null && heightCm > 0) ? e.waist! / heightCm : null;
-    default:
-      return e.extra[key];
+  // Mais recentes pesam mais: usa no máximo os 8 últimos treinos.
+  List<(double, double)> recent(List<(double, double)> v) => v.length > 8 ? v.sublist(v.length - 8) : v;
+  bool sameMode(Session s) => short == null || s.short == short;
+  var rows = recent(collect(templateId == null ? sameMode : (s) => s.templateId == templateId && sameMode(s)));
+  var same = templateId != null && rows.isNotEmpty;
+  if (rows.length < 2) {
+    final all = recent(collect(sameMode));
+    if (all.length > rows.length) {
+      rows = all;
+      same = false;
+    }
   }
-}
-
-/// Primeiro e último registro de uma métrica: (primeiro, último), por data.
-({BodyEntry first, BodyEntry last, double firstValue, double lastValue})? metricRange(
-    List<BodyEntry> body, String key, double? heightCm) {
-  final withValue = body.where((e) => metricValue(e, key, heightCm) != null).toList()
-    ..sort((a, b) => a.date.compareTo(b.date));
-  if (withValue.isEmpty) return null;
-  return (
-    first: withValue.first,
-    last: withValue.last,
-    firstValue: metricValue(withValue.first, key, heightCm)!,
-    lastValue: metricValue(withValue.last, key, heightCm)!,
+  if (rows.isEmpty && short != null) {
+    // Ainda não há treino curto salvo: usa os completos.
+    final p = paceFor(data, templateId: templateId);
+    return Pace(p.perSet, p.samples, p.sameTemplate, null);
+  }
+  if (rows.isEmpty) return const Pace(3.5, 0, false, null);
+  return Pace(
+    _median([for (final r in rows) r.$1]).clamp(1.2, 8.0).toDouble(),
+    rows.length,
+    same,
+    same ? _median([for (final r in rows) r.$2]) : null,
   );
+}
+
+/// Duração estimada em minutos, no ritmo real dos treinos salvos.
+/// No curto sem histórico de treino curto, o descanso de 75 s tira ~10% por série
+/// (bi-sets, ~20%); com treinos curtos salvos, usa o ritmo real deles.
+int estimateMinutes(AppData data, Session s) {
+  final hasShortHistory = s.short && data.sessions.any((x) => x.short && activeMinutes(x) != null);
+  final pace = paceFor(data, templateId: s.templateId, short: s.short ? (hasShortHistory ? true : false) : false);
+  var factor = 1.0;
+  if (s.short && !hasShortHistory) factor = s.exercises.any((e) => e.pair.isNotEmpty) ? 0.8 : 0.9;
+  return (plannedSets(s) * pace.perSet * factor).round();
 }
 
 // ---------------------------------------------------------------------------
@@ -622,10 +530,8 @@ List<MapEntry<DateTime, double>> sessionDurations(AppData data) {
   final out = <MapEntry<DateTime, double>>[];
   final sessions = [...data.sessions]..sort((a, b) => a.start.compareTo(b.start));
   for (final s in sessions) {
-    final end = s.end;
-    if (end == null) continue;
-    final mins = end.difference(s.start).inMinutes;
-    if (mins > 0 && mins < 300) out.add(MapEntry(s.start, mins.toDouble()));
+    final mins = activeMinutes(s);
+    if (mins != null) out.add(MapEntry(s.start, mins));
   }
   return out;
 }

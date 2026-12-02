@@ -163,10 +163,18 @@ class SetLog {
   bool done;
   bool uni; // unilateral: carga de um lado só
   String note;
+  DateTime? at; // quando a série foi marcada como feita (para medir o tempo real)
 
-  SetLog({this.load, this.reps, this.done = false, this.uni = false, this.note = ''});
+  SetLog({this.load, this.reps, this.done = false, this.uni = false, this.note = '', this.at});
 
-  Map<String, dynamic> toJson() => {'load': load, 'reps': reps, 'done': done, 'uni': uni, 'note': note};
+  Map<String, dynamic> toJson() => {
+        'load': load,
+        'reps': reps,
+        'done': done,
+        'uni': uni,
+        'note': note,
+        if (at != null) 'at': at!.toIso8601String(),
+      };
 
   factory SetLog.fromJson(Map<String, dynamic> j) => SetLog(
         load: _toDouble(j['load']),
@@ -174,6 +182,7 @@ class SetLog {
         done: (j['done'] as bool?) ?? false,
         uni: (j['uni'] as bool?) ?? false,
         note: (j['note'] as String?) ?? '',
+        at: j['at'] == null ? null : DateTime.tryParse(j['at'] as String),
       );
 }
 

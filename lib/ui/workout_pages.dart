@@ -107,12 +107,27 @@ Future<String?> _chooseMode(BuildContext context, WorkoutTemplate tpl) {
                 value: usePairs,
                 onChanged: (v) => setSheet(() => usePairs = v),
               ),
-            Text('Estimativa pelo seu ritmo nos treinos salvos.', style: t.body(12, color: t.muted)),
+            Text(_paceNote(data, tpl), style: t.body(12, color: t.muted)),
           ],
         ),
       );
     }),
   );
+}
+
+/// Explica de onde vem a estimativa de tempo.
+String _paceNote(AppData data, WorkoutTemplate tpl) {
+  final p = paceFor(data, templateId: tpl.id, short: false);
+  if (p.samples == 0) {
+    return 'Ainda sem treinos salvos: estimativa padrão (3,5 min por série). '
+        'Melhora a cada treino finalizado.';
+  }
+  final pace = fmtNum(p.perSet, 1);
+  final base = p.sameTemplate
+      ? 'Seus ${p.samples} últimos treinos ${tpl.code}'
+      : 'Seus ${p.samples} últimos treinos';
+  final typical = p.typicalMinutes == null ? '' : ' duraram ~${p.typicalMinutes!.round()} min;';
+  return '$base:$typical ritmo real de $pace min por série (com descanso e aquecimento).';
 }
 
 Future<void> pickWorkout(BuildContext context) async {
@@ -1789,7 +1804,10 @@ class _SetRowState extends State<_SetRow> {
                             : 'Informe as repetições antes de marcar a série.');
                         return;
                       }
-                      setState(() => s.done = !s.done);
+                      setState(() {
+                        s.done = !s.done;
+                        s.at = s.done ? DateTime.now() : null;
+                      });
                       FocusScope.of(context).unfocus();
                       widget.onChanged();
                       if (s.done) widget.onDone();

@@ -39,7 +39,7 @@ class _TrainingProgressCardState extends State<TrainingProgressCard> {
     final recent = data.sessions.where((s) => !s.start.isBefore(since)).toList();
     final durs = [
       for (final s in recent)
-        if (s.end != null) s.end!.difference(s.start).inMinutes
+        if (activeMinutes(s) != null) activeMinutes(s)!
     ];
     final avgDur = durs.isEmpty ? null : durs.reduce((a, b) => a + b) / durs.length;
     final vol4 = recent.fold<double>(0, (a, s) => a + s.volume) / 4;
