@@ -15,7 +15,7 @@ web/
 linux/
 macos/
 windows/
-test/
+test/widget_test.dart
 
 # IDEs
 .idea/
