@@ -21,6 +21,13 @@ class Profile {
   double? kcalOverride;
   double? proteinOverride;
   String theme; // chave em theme.dart
+  bool onboarded; // já passou pelo cadastro inicial
+  String experience; // chave de experienceOptions (generator.dart)
+  int daysPerWeek;
+  int sessionMinutes;
+  String equipment; // chave de equipmentOptions
+  List<String> limitations; // chaves de limitationOptions
+  String work; // sentado | em_pe | fisico
 
   Profile({
     this.name = '',
@@ -32,7 +39,14 @@ class Profile {
     this.kcalOverride,
     this.proteinOverride,
     this.theme = 'moo',
-  });
+    this.onboarded = true,
+    this.experience = 'intermediario',
+    this.daysPerWeek = 5,
+    this.sessionMinutes = 90,
+    this.equipment = 'academia',
+    List<String>? limitations,
+    this.work = 'sentado',
+  }) : limitations = limitations ?? [];
 
   Map<String, dynamic> toJson() => {
         'name': name,
@@ -44,6 +58,13 @@ class Profile {
         'activity': activity,
         'kcalOverride': kcalOverride,
         'proteinOverride': proteinOverride,
+        'onboarded': onboarded,
+        'experience': experience,
+        'daysPerWeek': daysPerWeek,
+        'sessionMinutes': sessionMinutes,
+        'equipment': equipment,
+        'limitations': limitations,
+        'work': work,
       };
 
   factory Profile.fromJson(Map<String, dynamic> j) => Profile(
@@ -56,6 +77,14 @@ class Profile {
         kcalOverride: _toDouble(j['kcalOverride']),
         proteinOverride: _toDouble(j['proteinOverride']),
         theme: (j['theme'] as String?) ?? 'moo',
+        // Dados salvos antes do cadastro existir já estão configurados.
+        onboarded: (j['onboarded'] as bool?) ?? true,
+        experience: (j['experience'] as String?) ?? 'intermediario',
+        daysPerWeek: (j['daysPerWeek'] as num?)?.toInt() ?? 5,
+        sessionMinutes: (j['sessionMinutes'] as num?)?.toInt() ?? 90,
+        equipment: (j['equipment'] as String?) ?? 'academia',
+        limitations: _toStrings(j['limitations']),
+        work: (j['work'] as String?) ?? 'sentado',
       );
 }
 

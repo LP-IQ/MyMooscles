@@ -6,6 +6,7 @@ import '../models.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../util.dart';
+import 'onboarding_page.dart';
 import 'widgets.dart';
 
 class PlanPage extends StatelessWidget {
@@ -215,6 +216,28 @@ class PlanPage extends StatelessWidget {
               ),
             ),
 
+            // ---- Plano de treino ----
+            const SectionTitle('Plano de treino', icon: Icons.auto_awesome),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: MooButton(
+                label: 'Refazer plano de treino',
+                icon: Icons.refresh,
+                primary: false,
+                expand: true,
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const OnboardingPage(redo: true)),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 6, 18, 0),
+              child: Text(
+                  'Gera uma nova divisão pelos seus dias, tempo, local e limitações. O histórico fica.',
+                  style: t.body(12, color: t.muted)),
+            ),
+
             // ---- Backup ----
             const SectionTitle('Backup', icon: Icons.save_outlined),
             Padding(
@@ -248,7 +271,7 @@ class PlanPage extends StatelessWidget {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 18, 18, 0),
-              child: Text('MyMooscles 0.6.2 · dados salvos só neste celular.', style: t.body(12, color: t.muted)),
+              child: Text('MyMooscles 0.7 beta · dados salvos só neste celular.', style: t.body(12, color: t.muted)),
             ),
           ],
         );

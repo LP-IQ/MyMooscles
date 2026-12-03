@@ -5,6 +5,7 @@ import 'store.dart';
 import 'theme.dart';
 import 'ui/body_page.dart';
 import 'ui/home_page.dart';
+import 'ui/onboarding_page.dart';
 import 'ui/plan_page.dart';
 import 'ui/widgets.dart';
 import 'ui/workout_pages.dart';
@@ -52,7 +53,21 @@ class _MyMoosclesAppState extends State<MyMoosclesApp> {
       debugShowCheckedModeBanner: false,
       theme: t.toThemeData(),
       builder: (context, child) => MooThemeScope(theme: t, child: child ?? const SizedBox.shrink()),
-      home: const RootPage(),
+      home: const _Gate(),
+    );
+  }
+}
+
+/// Primeiro uso: cadastro. Depois: o app normal.
+class _Gate extends StatelessWidget {
+  const _Gate();
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Store.instance,
+      builder: (context, _) =>
+          Store.instance.data.profile.onboarded ? const RootPage() : const OnboardingPage(),
     );
   }
 }

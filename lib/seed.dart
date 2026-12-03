@@ -216,7 +216,18 @@ List<Meal> seedMeals() => [
           '100 g de frango, carne magra ou peixe + 5 col. de arroz ou massa + legumes + 1 col. chá de azeite'),
     ];
 
+/// Instalação nova: começa vazia e abre o cadastro, que gera o plano da pessoa.
 AppData seedData() => AppData(
+      profile: Profile(onboarded: false),
+      templates: [],
+      sessions: [],
+      body: [],
+      meals: [],
+      notes: '',
+    );
+
+/// Plano original (divisão A–E com cardápio-base), usado como exemplo.
+AppData exampleData() => AppData(
       profile: Profile(),
       templates: seedTemplates(),
       sessions: [],
