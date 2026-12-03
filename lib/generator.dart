@@ -112,8 +112,8 @@ const exerciseLibrary = <String, List<LibEx>>{
   'puxada': [
     LibEx('Puxada frontal', _gymSmall, kind: 'composto'),
     LibEx('Puxada pegada neutra', _gym, kind: 'composto'),
+    LibEx('Pullover na polia', _gym, kind: 'acessorio'),
     LibEx('Pullover com halter', _all, avoid: {'ombro'}, kind: 'acessorio'),
-    LibEx('Remada unilateral com halter', _all, kind: 'composto', note: 'cada lado'),
   ],
   'remada': [
     LibEx('Remada baixa na polia', _gymSmall, kind: 'composto'),
@@ -166,21 +166,21 @@ const _upper2 = _Day('Superiores B',
 const _lower1 = _Day('Inferiores A',
     ['agachar', 'posterior', 'quadriceps', 'gluteo:2', 'adutor', 'panturrilha', 'core']);
 const _lower2 = _Day('Inferiores B',
-    ['quadril', 'unilateral', 'posterior:2', 'gluteo', 'quadriceps', 'panturrilha:2', 'core:2']);
+    ['quadril', 'unilateral', 'posterior', 'gluteo', 'quadriceps', 'panturrilha:2', 'core:2']);
 
 const _legsQuad = _Day('Pernas (quadríceps)',
     ['agachar', 'agachar:2', 'quadriceps', 'posterior', 'adutor', 'panturrilha', 'core']);
 const _push = _Day('Empurrar (peito, ombro, tríceps)',
     ['supino_inclinado', 'supino', 'crucifixo', 'desenvolvimento', 'lateral', 'triceps', 'triceps:2']);
 const _pull = _Day('Puxar (costas, bíceps)',
-    ['puxada', 'remada', 'remada:2', 'posterior_ombro', 'biceps', 'biceps:3', 'puxada:3']);
+    ['puxada', 'remada', 'remada:2', 'posterior_ombro', 'biceps', 'biceps:2', 'puxada:3']);
 const _legsPost = _Day('Pernas (posterior e glúteo)',
     ['quadril', 'gluteo', 'posterior', 'unilateral', 'gluteo:2', 'panturrilha:2', 'core:2']);
 const _upperFull = _Day('Superiores completo',
     ['puxada:2', 'supino:2', 'remada:3', 'desenvolvimento:2', 'crucifixo:2', 'lateral', 'posterior_ombro', 'biceps:2', 'triceps']);
 const _push2 = _Day('Empurrar B', ['supino', 'desenvolvimento', 'supino_inclinado:2', 'crucifixo:2', 'lateral:2', 'triceps:2']);
 const _pull2 = _Day('Puxar B', ['remada:2', 'puxada:2', 'remada:3', 'posterior_ombro:2', 'biceps:2', 'biceps:4']);
-const _legs2 = _Day('Pernas B', ['quadril', 'unilateral', 'posterior:2', 'quadriceps', 'gluteo:2', 'panturrilha:2', 'core:2']);
+const _legs2 = _Day('Pernas B', ['quadril', 'unilateral', 'posterior', 'quadriceps', 'gluteo:2', 'panturrilha:2', 'core:2']);
 
 /// Divisão e dias da semana (1 = segunda) para cada quantidade de treinos.
 (List<_Day>, List<int>) _split(int days) {
