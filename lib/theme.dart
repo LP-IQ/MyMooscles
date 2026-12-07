@@ -54,9 +54,40 @@ class MooTheme {
 
   bool get isDark => brightness == Brightness.dark;
 
-  /// Fundo e texto do cronômetro de descanso.
-  Color get timerBg => key == 'noturno' ? acc : text;
-  Color get timerFg => key == 'noturno' ? onAcc : bg;
+  /// Fundo e texto do cronômetro de descanso (temas escuros sem borda usam o destaque).
+  bool get _accentTimer => isDark && borderWidth == 0;
+  Color get timerBg => _accentTimer ? acc : text;
+  Color get timerFg => _accentTimer ? onAcc : bg;
+
+  /// Mesmo tema com outra cor de destaque.
+  MooTheme withAccent(Color a) {
+    final on = a.computeLuminance() > 0.4 ? const Color(0xFF111111) : const Color(0xFFFFFFFF);
+    return MooTheme(
+      key: key,
+      label: label,
+      description: description,
+      brightness: brightness,
+      bg: bg,
+      surf: surf,
+      surf2: surf2,
+      line: line,
+      text: text,
+      muted: muted,
+      acc: a,
+      onAcc: on,
+      good: good,
+      shadow: shadow == acc ? a : shadow,
+      navBg: navBg,
+      tint: isDark ? Color.alphaBlend(a.withValues(alpha: 0.12), surf) : tint,
+      radius: radius,
+      radiusSmall: radiusSmall,
+      borderWidth: borderWidth,
+      shadowOffset: shadowOffset,
+      bodyFont: bodyFont,
+      headFont: headFont,
+      cardGreeting: cardGreeting,
+    );
+  }
 
   Border? get border => borderWidth > 0 ? Border.all(color: line, width: borderWidth) : null;
 
@@ -255,9 +286,191 @@ const mooThemes = <MooTheme>[
     headFont: 'PlusJakartaSans',
     cardGreeting: false,
   ),
+  MooTheme(
+    key: 'oceano',
+    label: 'Oceano',
+    description: 'Azul-marinho com ciano',
+    brightness: Brightness.dark,
+    bg: Color(0xFF0B1220),
+    surf: Color(0xFF131C2E),
+    surf2: Color(0xFF1C2840),
+    line: Color(0xFF26324A),
+    text: Color(0xFFEAF0FA),
+    muted: Color(0xFF9AA8BF),
+    acc: Color(0xFF4FC3F7),
+    onAcc: Color(0xFF06131C),
+    good: Color(0xFF6EE7B7),
+    shadow: Color(0x00000000),
+    navBg: Color(0xFF0E1626),
+    tint: Color(0xFF12273A),
+    radius: 18,
+    radiusSmall: 12,
+    borderWidth: 0,
+    shadowOffset: 0,
+    bodyFont: 'Inter',
+    headFont: 'SpaceGrotesk',
+    cardGreeting: false,
+  ),
+  MooTheme(
+    key: 'por_do_sol',
+    label: 'Pôr do sol',
+    description: 'Creme e laranja, com bordas marcadas',
+    brightness: Brightness.light,
+    bg: Color(0xFFFFF8F0),
+    surf: Color(0xFFFFFFFF),
+    surf2: Color(0xFFFBEBDD),
+    line: Color(0xFF1E140F),
+    text: Color(0xFF1E140F),
+    muted: Color(0xFF5E4B40),
+    acc: Color(0xFFD84315),
+    onAcc: Color(0xFFFFFFFF),
+    good: Color(0xFF2E7D32),
+    shadow: Color(0xFF1E140F),
+    navBg: Color(0xFFFFF8F0),
+    tint: Color(0xFFFBEBDD),
+    radius: 18,
+    radiusSmall: 12,
+    borderWidth: 2,
+    shadowOffset: 4,
+    bodyFont: 'Rubik',
+    headFont: 'Rubik',
+    cardGreeting: true,
+  ),
+  MooTheme(
+    key: 'lavanda',
+    label: 'Lavanda',
+    description: 'Lilás suave, cantos bem arredondados',
+    brightness: Brightness.light,
+    bg: Color(0xFFF5F2FA),
+    surf: Color(0xFFFFFFFF),
+    surf2: Color(0xFFEEE8F7),
+    line: Color(0xFFE2DAF0),
+    text: Color(0xFF1D1530),
+    muted: Color(0xFF5F5675),
+    acc: Color(0xFF6A3FC1),
+    onAcc: Color(0xFFFFFFFF),
+    good: Color(0xFF1B7A55),
+    shadow: Color(0x00000000),
+    navBg: Color(0xFFFFFFFF),
+    tint: Color(0xFFEEE8F7),
+    radius: 24,
+    radiusSmall: 14,
+    borderWidth: 1,
+    shadowOffset: 0,
+    bodyFont: 'PlusJakartaSans',
+    headFont: 'PlusJakartaSans',
+    cardGreeting: false,
+  ),
+  MooTheme(
+    key: 'floresta',
+    label: 'Floresta',
+    description: 'Verde-escuro com verde-menta',
+    brightness: Brightness.dark,
+    bg: Color(0xFF0D1411),
+    surf: Color(0xFF15201B),
+    surf2: Color(0xFF1E2D26),
+    line: Color(0xFF2A3B33),
+    text: Color(0xFFEAF3EE),
+    muted: Color(0xFF9DB3A7),
+    acc: Color(0xFF7DDB9A),
+    onAcc: Color(0xFF0B1A12),
+    good: Color(0xFF7DDB9A),
+    shadow: Color(0x00000000),
+    navBg: Color(0xFF101915),
+    tint: Color(0xFF183324),
+    radius: 18,
+    radiusSmall: 12,
+    borderWidth: 0,
+    shadowOffset: 0,
+    bodyFont: 'Inter',
+    headFont: 'SpaceGrotesk',
+    cardGreeting: false,
+  ),
+  MooTheme(
+    key: 'grafite',
+    label: 'Grafite',
+    description: 'Cinza e preto, minimalista',
+    brightness: Brightness.light,
+    bg: Color(0xFFF4F4F5),
+    surf: Color(0xFFFFFFFF),
+    surf2: Color(0xFFEDEDEF),
+    line: Color(0xFFE2E2E6),
+    text: Color(0xFF111113),
+    muted: Color(0xFF5B5B63),
+    acc: Color(0xFF111113),
+    onAcc: Color(0xFFFFFFFF),
+    good: Color(0xFF1B7A3E),
+    shadow: Color(0x00000000),
+    navBg: Color(0xFFFFFFFF),
+    tint: Color(0xFFEDEDEF),
+    radius: 14,
+    radiusSmall: 10,
+    borderWidth: 1,
+    shadowOffset: 0,
+    bodyFont: 'Inter',
+    headFont: 'Inter',
+    cardGreeting: false,
+  ),
+  MooTheme(
+    key: 'preto',
+    label: 'Preto total',
+    description: 'Preto puro (economiza bateria em tela OLED)',
+    brightness: Brightness.dark,
+    bg: Color(0xFF000000),
+    surf: Color(0xFF0E0E0E),
+    surf2: Color(0xFF1A1A1A),
+    line: Color(0xFF262626),
+    text: Color(0xFFFFFFFF),
+    muted: Color(0xFFA6A6A6),
+    acc: Color(0xFFFF453A),
+    onAcc: Color(0xFFFFFFFF),
+    good: Color(0xFF4ADE80),
+    shadow: Color(0x00000000),
+    navBg: Color(0xFF000000),
+    tint: Color(0xFF1F0E0D),
+    radius: 16,
+    radiusSmall: 12,
+    borderWidth: 0,
+    shadowOffset: 0,
+    bodyFont: 'Inter',
+    headFont: 'SpaceGrotesk',
+    cardGreeting: false,
+  ),
 ];
 
-MooTheme themeFor(String key) => mooThemes.firstWhere((t) => t.key == key, orElse: () => mooThemes.first);
+/// Cores de destaque: versão para tema claro e para tema escuro.
+class AccentOption {
+  final String key;
+  final String label;
+  final Color light;
+  final Color dark;
+  const AccentOption(this.key, this.label, this.light, this.dark);
+}
+
+const accentOptions = <AccentOption>[
+  AccentOption('rosa', 'Rosa', Color(0xFFC2185B), Color(0xFFFF6FA3)),
+  AccentOption('vermelho', 'Vermelho', Color(0xFFC62828), Color(0xFFFF6B6B)),
+  AccentOption('laranja', 'Laranja', Color(0xFFD84315), Color(0xFFFFA040)),
+  AccentOption('amarelo', 'Amarelo', Color(0xFF9A6700), Color(0xFFFFD54F)),
+  AccentOption('limao', 'Limão', Color(0xFF4E7A00), Color(0xFFC8F25A)),
+  AccentOption('verde', 'Verde', Color(0xFF2E7D32), Color(0xFF7DDB9A)),
+  AccentOption('turquesa', 'Turquesa', Color(0xFF00796B), Color(0xFF4DD8C4)),
+  AccentOption('ciano', 'Ciano', Color(0xFF0277BD), Color(0xFF4FC3F7)),
+  AccentOption('azul', 'Azul', Color(0xFF2F54EB), Color(0xFF8AA4FF)),
+  AccentOption('roxo', 'Roxo', Color(0xFF6A3FC1), Color(0xFFC792EA)),
+  AccentOption('marrom', 'Café', Color(0xFF6D4C41), Color(0xFFD7B19D)),
+  AccentOption('cinza', 'Cinza', Color(0xFF37474F), Color(0xFFCFD8DC)),
+];
+
+/// Tema com a cor de destaque escolhida ('' = cor própria do tema).
+MooTheme themeFor(String key, [String accent = '']) {
+  final base = mooThemes.firstWhere((t) => t.key == key, orElse: () => mooThemes.first);
+  if (accent.isEmpty) return base;
+  for (final a in accentOptions) {
+    if (a.key == accent) return base.withAccent(base.isDark ? a.dark : a.light);
+  }
+  return base;
+}
 
 /// Disponibiliza o tema atual para qualquer tela: MooThemeScope.of(context).
 class MooThemeScope extends InheritedWidget {

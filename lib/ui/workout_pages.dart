@@ -765,12 +765,19 @@ class _SessionPageState extends State<SessionPage> {
     _clock = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted) setState(() {});
     });
+    RestAlert.instance.keepScreenOn(true);
+    RestAlert.instance.notificationsAllowed().then((ok) {
+      if (mounted && !ok) setState(() => _notifBlocked = true);
+    });
   }
+
+  bool _notifBlocked = false;
 
   @override
   void dispose() {
     _restTimer?.cancel();
     _clock?.cancel();
+    RestAlert.instance.keepScreenOn(false);
     super.dispose();
   }
 
@@ -994,6 +1001,44 @@ class _SessionPageState extends State<SessionPage> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(18, 4, 18, 24),
               children: [
+                if (_notifBlocked)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: MooCard(
+                      padding: const EdgeInsets.all(12),
+                      onTap: () async {
+                        final ok = await RestAlert.instance.askPermission() ||
+                            await RestAlert.instance.notificationsAllowed();
+                        if (!context.mounted) return;
+                        setState(() => _notifBlocked = !ok);
+                        if (!ok) {
+                          showSnack(context,
+                              'Ative em Configurações → Apps → MyMooscles → Notificações.');
+                        }
+                      },
+                      child: Row(
+                        children: [
+                          Icon(Icons.notifications_off_outlined, color: t.acc),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Notificações desligadas: o cronômetro não aparece na tela bloqueada. Toque para permitir.',
+                              style: t.body(13, weight: FontWeight.w600),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                if (!RestAlert.instance.lockScreen)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Text(
+                      'Versão web: a tela fica ligada durante o treino e um bipe toca no fim do descanso '
+                      '(deixe o som do celular ligado e o app aberto).',
+                      style: t.body(12, color: t.muted),
+                    ),
+                  ),
                 if (s.short)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),

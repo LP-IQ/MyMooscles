@@ -21,6 +21,7 @@ class Profile {
   double? kcalOverride;
   double? proteinOverride;
   String theme; // chave em theme.dart
+  String accent; // cor de destaque (accentOptions); '' = a do tema
   bool onboarded; // já passou pelo cadastro inicial
   String experience; // chave de experienceOptions (generator.dart)
   int daysPerWeek;
@@ -39,6 +40,7 @@ class Profile {
     this.kcalOverride,
     this.proteinOverride,
     this.theme = 'moo',
+    this.accent = '',
     this.onboarded = true,
     this.experience = 'intermediario',
     this.daysPerWeek = 5,
@@ -58,6 +60,7 @@ class Profile {
         'activity': activity,
         'kcalOverride': kcalOverride,
         'proteinOverride': proteinOverride,
+        'accent': accent,
         'onboarded': onboarded,
         'experience': experience,
         'daysPerWeek': daysPerWeek,
@@ -77,6 +80,7 @@ class Profile {
         kcalOverride: _toDouble(j['kcalOverride']),
         proteinOverride: _toDouble(j['proteinOverride']),
         theme: (j['theme'] as String?) ?? 'moo',
+        accent: (j['accent'] as String?) ?? '',
         // Dados salvos antes do cadastro existir já estão configurados.
         onboarded: (j['onboarded'] as bool?) ?? true,
         experience: (j['experience'] as String?) ?? 'intermediario',

@@ -1,0 +1,63 @@
+name: Publicar versão web (iPhone)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Gerar a pasta web (flutter create)
+        run: |
+          flutter --version
+          flutter create . --platforms=web --project-name mymooscles --org io.github.lpiq
+          python3 tool/patch_web.py
+
+      - run: flutter pub get
+
+      - name: Ícones da web (se falhar, segue com o padrão)
+        continue-on-error: true
+        run: |
+          cp pubspec.yaml /tmp/pubspec.bak
+          if flutter pub add --dev flutter_launcher_icons && dart run flutter_launcher_icons -f flutter_launcher_icons_web.yaml; then
+            echo "ícones gerados"
+          else
+            cp /tmp/pubspec.bak pubspec.yaml
+            flutter pub get
+            exit 1
+          fi
+
+      - name: Compilar a versão web
+        run: flutter build web --release --base-href /MyMooscles/ --no-web-resources-cdn
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

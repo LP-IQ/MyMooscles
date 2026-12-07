@@ -205,10 +205,42 @@ class PlanPage extends StatelessWidget {
                 children: [
                   for (final th in mooThemes)
                     _ThemeSwatch(
-                      theme: th,
+                      theme: themeFor(th.key, p.accent),
                       selected: p.theme == th.key,
                       onTap: () {
                         p.theme = th.key;
+                        store.save();
+                      },
+                    ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 18, 18, 8),
+              child: Text('COR DE DESTAQUE', style: t.kicker()),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  _AccentDot(
+                    color: themeFor(p.theme).acc,
+                    label: 'Do tema',
+                    selected: p.accent.isEmpty,
+                    onTap: () {
+                      p.accent = '';
+                      store.save();
+                    },
+                  ),
+                  for (final a in accentOptions)
+                    _AccentDot(
+                      color: t.isDark ? a.dark : a.light,
+                      label: a.label,
+                      selected: p.accent == a.key,
+                      onTap: () {
+                        p.accent = a.key;
                         store.save();
                       },
                     ),
@@ -271,7 +303,7 @@ class PlanPage extends StatelessWidget {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 18, 18, 0),
-              child: Text('MyMooscles 0.7 beta · dados salvos só neste celular.', style: t.body(12, color: t.muted)),
+              child: Text('MyMooscles 0.8 beta · dados salvos só neste celular.', style: t.body(12, color: t.muted)),
             ),
           ],
         );
@@ -583,6 +615,53 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Bolinha de cor para escolher o destaque.
+class _AccentDot extends StatelessWidget {
+  final Color color;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  const _AccentDot({required this.color, required this.label, required this.selected, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = mt(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: 'Cor $label',
+      child: GestureDetector(
+        onTap: onTap,
+        child: SizedBox(
+          width: 52,
+          child: Column(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: color,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: selected ? t.text : t.line, width: selected ? 3 : 1),
+                ),
+                child: selected
+                    ? Icon(Icons.check, size: 20, color: color.computeLuminance() > 0.4 ? Colors.black : Colors.white)
+                    : null,
+              ),
+              const SizedBox(height: 4),
+              Text(label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: t.body(11, color: t.muted)),
+            ],
+          ),
+        ),
       ),
     );
   }

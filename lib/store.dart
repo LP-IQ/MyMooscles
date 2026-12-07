@@ -1,39 +1,34 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:path_provider/path_provider.dart';
 
 import 'logic.dart';
 import 'models.dart';
+import 'platform/storage.dart';
 import 'seed.dart';
 import 'util.dart';
 
-/// Guarda todos os dados em um arquivo JSON no armazenamento interno do app.
-/// Atualizações do APK assinadas com a mesma chave mantêm este arquivo.
+/// Guarda todos os dados em JSON: arquivo interno no Android, armazenamento do
+/// navegador na web. Atualizações do APK assinadas com a mesma chave mantêm o arquivo.
 class Store extends ChangeNotifier {
   Store._();
   static final Store instance = Store._();
 
   late AppData data;
-  File? _file;
   Future<void> _pending = Future.value();
 
   Future<void> load() async {
-    final dir = await getApplicationDocumentsDirectory();
-    final file = File('${dir.path}/mymooscles_data.json');
-    _file = file;
-    if (await file.exists()) {
+    final raw = await readStored();
+    if (raw != null) {
       try {
-        final raw = await file.readAsString();
         data = AppData.fromJson(jsonDecode(raw) as Map<String, dynamic>);
         if (data.version < 4) {
           migrate(data);
           await _write();
         }
       } catch (_) {
-        // Arquivo corrompido: guarda uma cópia e recomeça, sem apagar nada.
-        await file.copy('${dir.path}/mymooscles_data_erro_${DateTime.now().millisecondsSinceEpoch}.json');
+        // Dados ilegíveis: guarda uma cópia e recomeça, sem apagar nada.
+        await keepCorrupt(raw);
         data = seedData();
         await _write();
       }
@@ -43,13 +38,7 @@ class Store extends ChangeNotifier {
     }
   }
 
-  Future<void> _write() async {
-    final f = _file;
-    if (f == null) return;
-    final tmp = File('${f.path}.tmp');
-    await tmp.writeAsString(jsonEncode(data.toJson()), flush: true);
-    await tmp.rename(f.path);
-  }
+  Future<void> _write() => writeStored(jsonEncode(data.toJson()));
 
   /// Notifica a interface e grava em disco (gravações ficam em fila).
   Future<void> save() {

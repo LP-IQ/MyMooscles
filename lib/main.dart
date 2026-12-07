@@ -25,7 +25,12 @@ class MyMoosclesApp extends StatefulWidget {
 }
 
 class _MyMoosclesAppState extends State<MyMoosclesApp> {
-  late String _themeKey = Store.instance.data.profile.theme;
+  late String _themeKey = _key();
+
+  static String _key() {
+    final p = Store.instance.data.profile;
+    return '${p.theme}|${p.accent}';
+  }
 
   @override
   void initState() {
@@ -41,13 +46,14 @@ class _MyMoosclesAppState extends State<MyMoosclesApp> {
 
   // Só reconstrói o app inteiro quando o tema muda.
   void _onStore() {
-    final k = Store.instance.data.profile.theme;
+    final k = _key();
     if (k != _themeKey) setState(() => _themeKey = k);
   }
 
   @override
   Widget build(BuildContext context) {
-    final t = themeFor(_themeKey);
+    final p = Store.instance.data.profile;
+    final t = themeFor(p.theme, p.accent);
     return MaterialApp(
       title: 'MyMooscles',
       debugShowCheckedModeBanner: false,
