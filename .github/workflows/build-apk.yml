@@ -61,6 +61,20 @@ jobs:
 
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings lib || true
 
+      - name: Repositórios Maven de reserva para o Gradle
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/repos.gradle <<'GRADLE'
+          beforeSettings { settings ->
+            settings.pluginManagement.repositories {
+              mavenCentral()
+              google()
+              gradlePluginPortal()
+            }
+          }
+          GRADLE
+          cat ~/.gradle/init.d/repos.gradle
+
       - name: Compilar APK
         run: flutter build apk --release --build-number ${{ github.run_number }}
 
