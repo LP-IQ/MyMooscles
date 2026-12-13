@@ -305,7 +305,7 @@ class PlanPage extends StatelessWidget {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 18, 18, 0),
-              child: Text('MyMooscles 0.8.1 beta · dados salvos só neste celular.', style: t.body(12, color: t.muted)),
+              child: Text('MyMooscles 0.9 beta · dados salvos só neste celular.', style: t.body(12, color: t.muted)),
             ),
           ],
         );

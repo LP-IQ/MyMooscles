@@ -4,6 +4,7 @@ import '../logic.dart';
 import '../models.dart';
 import '../store.dart';
 import '../util.dart';
+import 'food_chat_page.dart';
 import 'widgets.dart';
 
 const _statusLabels = {'ok': 'Seguiu', 'troca': 'Trocou', 'pulou': 'Pulou'};
@@ -64,6 +65,14 @@ class FoodTodayCard extends StatelessWidget {
               if (sum.extras > 0) '${sum.extras} extra${sum.extras > 1 ? 's' : ''}',
             ].join(' · '),
             style: t.body(13, color: t.muted),
+          ),
+          const SizedBox(height: 10),
+          MooButton(
+            label: 'Escrever o que comi',
+            icon: Icons.chat_bubble_outline,
+            primary: false,
+            expand: true,
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => FoodChatPage(day: now))),
           ),
         ],
       ),
@@ -233,6 +242,13 @@ class _FoodDayPageState extends State<FoodDayPage> {
                         style: t.body(12, color: t.muted)),
                   ],
                 ),
+              ),
+              const SizedBox(height: 12),
+              MooButton(
+                label: 'Escrever o que comi',
+                icon: Icons.chat_bubble_outline,
+                expand: true,
+                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => FoodChatPage(day: _day))),
               ),
               const SectionTitle('Refeições do plano', icon: Icons.restaurant_menu),
               for (final m in data.meals) ...[

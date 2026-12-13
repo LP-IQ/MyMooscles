@@ -45,7 +45,7 @@ jobs:
       - name: Testes da lógica (gerador de plano)
         run: |
           rm -f test/widget_test.dart
-          flutter test test/generator_test.dart -r expanded
+          flutter test -r expanded
 
       - name: Ícone do app (se falhar, segue com o ícone padrão)
         continue-on-error: true
