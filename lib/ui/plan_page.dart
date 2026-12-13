@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -303,7 +305,7 @@ class PlanPage extends StatelessWidget {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 18, 18, 0),
-              child: Text('MyMooscles 0.8 beta · dados salvos só neste celular.', style: t.body(12, color: t.muted)),
+              child: Text('MyMooscles 0.8.1 beta · dados salvos só neste celular.', style: t.body(12, color: t.muted)),
             ),
           ],
         );
@@ -400,8 +402,8 @@ class PlanPage extends StatelessWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Restaurar backup'),
-        content: MooTextField(controller: c, label: 'Cole aqui o texto do backup', minLines: 4, maxLines: 8),
+        title: const Text('Restaurar backup ou plano'),
+        content: MooTextField(controller: c, label: 'Cole aqui o texto do backup ou do plano', minLines: 4, maxLines: 8),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Restaurar')),
@@ -409,6 +411,29 @@ class PlanPage extends StatelessWidget {
       ),
     );
     if (ok != true || !context.mounted) return;
+    Map<String, dynamic>? parsed;
+    try {
+      parsed = jsonDecode(c.text.trim()) as Map<String, dynamic>;
+    } catch (_) {
+      showSnack(context, 'Texto inválido: não é um backup do MyMooscles.');
+      return;
+    }
+    if (Store.isPlan(parsed)) {
+      final sure = await confirmDialog(
+          context,
+          'Atualizar o plano?',
+          'Troca os treinos e/ou o cardápio pelos do texto. '
+              'Histórico de treinos, peso, medidas e diário ficam como estão.',
+          ok: 'Atualizar');
+      if (!sure) return;
+      try {
+        final changed = await Store.instance.importPlan(parsed);
+        if (context.mounted) showSnack(context, 'Atualizado: ${changed.join(', ')}.');
+      } catch (_) {
+        if (context.mounted) showSnack(context, 'Não deu para ler o plano. Confira se copiou o texto inteiro.');
+      }
+      return;
+    }
     final sure = await confirmDialog(context, 'Substituir todos os dados?',
         'Os dados atuais deste celular serão trocados pelos do backup.', ok: 'Substituir');
     if (!sure) return;

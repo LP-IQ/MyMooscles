@@ -178,6 +178,40 @@ class Store extends ChangeNotifier {
 
   String exportJson() => const JsonEncoder.withIndent(' ').convert(data.toJson());
 
+  /// Texto de "plano" (só treinos, cardápio, anotações e metas) em vez de backup completo.
+  static bool isPlan(Map<String, dynamic> j) => j['kind'] == 'mymooscles-plano';
+
+  /// Aplica um plano sem mexer no histórico, peso, medidas e diário.
+  /// Devolve o que foi trocado, para mostrar ao usuário.
+  Future<List<String>> importPlan(Map<String, dynamic> j) async {
+    final changed = <String>[];
+    final templates = (j['templates'] as List?)
+        ?.map((e) => WorkoutTemplate.fromJson(e as Map<String, dynamic>))
+        .toList();
+    final meals = (j['meals'] as List?)?.map((e) => Meal.fromJson(e as Map<String, dynamic>)).toList();
+    if (templates != null && templates.isNotEmpty) {
+      data.templates = templates;
+      changed.add('treinos (${templates.length})');
+    }
+    if (meals != null && meals.isNotEmpty) {
+      data.meals = meals;
+      changed.add('cardápio (${meals.length} refeições)');
+    }
+    final notes = j['notes'] as String?;
+    if (notes != null && notes.trim().isNotEmpty) {
+      data.notes = notes;
+      changed.add('anotações');
+    }
+    final kcal = (j['kcal'] as num?)?.toDouble();
+    final protein = (j['protein'] as num?)?.toDouble();
+    if (kcal != null) data.profile.kcalOverride = kcal;
+    if (protein != null) data.profile.proteinOverride = protein;
+    if (kcal != null || protein != null) changed.add('metas do dia');
+    if (changed.isEmpty) throw const FormatException('plano vazio');
+    await save();
+    return changed;
+  }
+
   /// Lança exceção se o texto não for um backup válido.
   Future<void> importJson(String text) {
     final parsed = AppData.fromJson(jsonDecode(text) as Map<String, dynamic>);
